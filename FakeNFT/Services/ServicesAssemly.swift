@@ -11,6 +11,8 @@ final class ServicesAssembly {
         self.nftStorage = nftStorage
     }
 
+    lazy var statisticsService = StatisticsService(client: networkClient)
+
     var nftService: NftService {
         NftServiceImpl(
             networkClient: networkClient,

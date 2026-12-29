@@ -18,7 +18,14 @@ final class TabBarController: UITabBarController {
         )
         catalogController.tabBarItem = catalogTabBarItem
 
-        viewControllers = [catalogController]
+        let rankingPresenter = RankingPresenter(service: servicesAssembly.statisticsService)
+        let rankingViewController = RankingViewController(presenter: rankingPresenter)
+        let statisticsNavigationController = UINavigationController(rootViewController: rankingViewController)
+        statisticsNavigationController.navigationBar.tintColor = .label
+        statisticsNavigationController.tabBarItem = UITabBarItem(
+            title: String(localized: "Статистика"), image: UIImage(systemName: "flag.2.crossed.fill"), tag: 3
+        )
+        viewControllers = [catalogController, statisticsNavigationController]
 
         view.backgroundColor = .systemBackground
     }
