@@ -1,6 +1,51 @@
 @testable import FakeNFT
 import XCTest
 
+final class RankingTests: XCTestCase {
+    private final class Service: RankingService {
+        var requests: [Int] = []
+        var completion: ((Result<[RankedUser], Error>) -> Void)?
+        func users(page: Int, size: Int, sort: RankingSort, completion: @escaping (Result<[RankedUser], Error>) -> Void) {
+            requests.append(page)
+            self.completion = completion
+        }
+    }
+
+    func testPaginationIgnoresDuplicateRequestsAndRetriesFailedPage() throws {
+        let service = Service()
+        let presenter = RankingPresenter(service: service)
+        presenter.loadNextPage()
+        presenter.loadNextPage()
+        service.completion?(.failure(NetworkClientError.parsingError))
+        presenter.loadNextPage()
+        let users = try (0..<25).map { index in
+            let json = #"{"id":"\#(index)","name":"Alex","nfts":[],"rating":10}"#
+            return try JSONDecoder().decode(RankedUser.self, from: Data(json.utf8))
+        }
+        service.completion?(.success(users))
+        presenter.loadNextPage()
+        service.completion?(.success(users))
+        presenter.loadNextPage()
+        XCTAssertEqual(service.requests, [0, 0, 1])
+        XCTAssertEqual(presenter.users.count, 25)
+    }
+
+    func testSortPersistsAndResetsPage() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = Service()
+        let presenter = RankingPresenter(service: service, defaults: defaults)
+        XCTAssertEqual(presenter.sort, .rating)
+        presenter.reload()
+        service.completion?(.success([]))
+        presenter.reload(sortedBy: .name)
+        XCTAssertEqual(service.requests, [0, 0])
+        XCTAssertEqual(RankingPresenter(service: service, defaults: defaults).sort, .name)
+    }
+}
+
+
 final class ExampleUnitTests: XCTestCase {
     func testExample() {
         // TODO: - Не забудьте написать unit-тесты
