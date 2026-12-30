@@ -47,6 +47,18 @@ extension UIColor {
     private static let yaLightGrayLight = UIColor(hexString: "#F7F7F8")
     private static let yaLightGrayDark = UIColor(hexString: "#2C2C2E")
 
+    static let statisticsBackground = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .yaBlackLight : .white
+    }
+
+    static let statisticsText = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .white : .yaBlackLight
+    }
+
+    static let statisticsCard = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .yaLightGrayDark : .yaLightGrayLight
+    }
+
     static let segmentActive = UIColor { traits in
         return traits.userInterfaceStyle == .dark
         ? .yaBlackDark

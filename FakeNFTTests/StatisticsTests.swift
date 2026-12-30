@@ -1,5 +1,5 @@
-@testable import FakeNFT
 import XCTest
+@testable import FakeNFT
 
 final class RankingTests: XCTestCase {
     private final class Service: RankingService {
@@ -30,6 +30,44 @@ final class RankingTests: XCTestCase {
         XCTAssertEqual(presenter.users.count, 25)
     }
 
+    func testShortPageDoesNotEndRankingAndNamesRemainSorted() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = Service()
+        let presenter = RankingPresenter(service: service, defaults: defaults)
+        let users = try ["Zoe", "Ada", "Bill"].map { name in
+            let json = #"{"id":"\#(name)","name":"\#(name)","nfts":[],"rating":"4"}"#
+            return try JSONDecoder().decode(RankedUser.self, from: Data(json.utf8))
+        }
+        presenter.reload(sortedBy: .name)
+        service.completion?(.success(Array(users.prefix(2))))
+        presenter.loadNextPage()
+        service.completion?(.success(Array(users.suffix(2))))
+        presenter.loadNextPage()
+        service.completion?(.success([]))
+        presenter.loadNextPage()
+        XCTAssertEqual(service.requests, [0, 1, 2])
+        XCTAssertEqual(presenter.users.map(\.name), ["Ada", "Bill", "Zoe"])
+    }
+
+    func testSortingWhileLoadingIgnoresEarlierResponse() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = Service()
+        let presenter = RankingPresenter(service: service, defaults: defaults)
+        presenter.reload()
+        let initialResponse = try XCTUnwrap(service.completion)
+        presenter.reload(sortedBy: .name)
+        initialResponse(.success([]))
+        XCTAssertTrue(presenter.isLoading)
+        XCTAssertEqual(presenter.sort, .name)
+        XCTAssertEqual(service.requests, [0, 0])
+        service.completion?(.success([]))
+        XCTAssertFalse(presenter.isLoading)
+    }
+
     func testSortPersistsAndResetsPage() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -42,12 +80,5 @@ final class RankingTests: XCTestCase {
         presenter.reload(sortedBy: .name)
         XCTAssertEqual(service.requests, [0, 0])
         XCTAssertEqual(RankingPresenter(service: service, defaults: defaults).sort, .name)
-    }
-}
-
-
-final class ExampleUnitTests: XCTestCase {
-    func testExample() {
-        // TODO: - Не забудьте написать unit-тесты
     }
 }

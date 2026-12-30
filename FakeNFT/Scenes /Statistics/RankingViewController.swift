@@ -18,6 +18,7 @@ final class RankingViewController: UITableViewController, RankingView {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.register(RankingCell.self)
+        tableView.backgroundColor = .statisticsBackground
         tableView.separatorStyle = .none
         tableView.rowHeight = 88
         tableView.contentInset.top = 16
@@ -28,24 +29,29 @@ final class RankingViewController: UITableViewController, RankingView {
             style: .plain, target: self, action: #selector(showSort)
         )
         navigationItem.rightBarButtonItem?.accessibilityLabel = String(localized: "Сортировка")
-        presenter.reload()
+        if RequestConstants.needsToken {
+            navigationItem.rightBarButtonItem?.isEnabled = false
+            let tokenLabel = UILabel()
+            tokenLabel.text = String(localized: "Укажите FAKENFT_TOKEN в схеме Xcode")
+            tokenLabel.textAlignment = .center
+            tokenLabel.numberOfLines = 0
+            tokenLabel.frame.size.height = 80
+            tableView.tableFooterView = tokenLabel
+        } else {
+            presenter.reload()
+        }
     }
 
     @objc private func showSort() {
-        let sheet = UIAlertController(title: String(localized: "Сортировка"), message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: String(localized: "По имени"), style: .default) { [weak self] _ in
-            self?.presenter.reload(sortedBy: .name)
-        })
-        sheet.addAction(UIAlertAction(title: String(localized: "По рейтингу"), style: .default) { [weak self] _ in
-            self?.presenter.reload(sortedBy: .rating)
-        })
-        sheet.addAction(UIAlertAction(title: String(localized: "Закрыть"), style: .cancel))
-        sheet.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItem
-        present(sheet, animated: true)
+        guard presentedViewController == nil else { return }
+        let sortViewController = RankingSortViewController()
+        sortViewController.modalPresentationStyle = .overFullScreen
+        sortViewController.modalTransitionStyle = .crossDissolve
+        sortViewController.onSelect = { [weak presenter] in presenter?.reload(sortedBy: $0) }
+        present(sortViewController, animated: true)
     }
 
     func renderRanking() {
-        navigationItem.rightBarButtonItem?.isEnabled = !presenter.isLoading
         tableView.tableFooterView = nil
         if presenter.isLoading {
             loadingIndicator.startAnimating()
@@ -58,19 +64,25 @@ final class RankingViewController: UITableViewController, RankingView {
             emptyLabel.frame.size.height = 80
             tableView.tableFooterView = emptyLabel
         }
-        tableView.reloadData()
+        if !presenter.isLoading || presenter.users.isEmpty {
+            tableView.reloadData()
+        }
     }
 
     func showRankingError() {
         navigationItem.rightBarButtonItem?.isEnabled = true
         let retryButton = UIButton(type: .system)
-        let message = RequestConstants.token.isEmpty
-            ? String(localized: "Укажите FAKENFT_TOKEN в схеме Xcode")
-            : String(localized: "Не удалось загрузить рейтинг. Повторить")
-        retryButton.setTitle(message, for: .normal)
+        retryButton.setTitle(String(localized: "Error.repeat"), for: .normal)
         retryButton.frame.size.height = 56
         retryButton.addAction(UIAction { [weak self] _ in self?.presenter.loadNextPage() }, for: .touchUpInside)
         tableView.tableFooterView = retryButton
+        guard view.window != nil, presentedViewController == nil else { return }
+        let alert = UIAlertController(title: String(localized: "Error.network"), message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Error.repeat"), style: .default) { [weak self] _ in
+            self?.presenter.loadNextPage()
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "Закрыть"), style: .cancel))
+        present(alert, animated: true)
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -97,6 +109,71 @@ final class RankingViewController: UITableViewController, RankingView {
     }
 }
 
+private final class RankingSortViewController: UIViewController {
+    var onSelect: ((RankingSort) -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let background = UIControl()
+        background.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        background.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
+        background.frame = view.bounds
+        background.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(background)
+
+        let titleLabel = UILabel()
+        titleLabel.text = String(localized: "Сортировка")
+        titleLabel.textColor = .secondaryLabel
+        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.textAlignment = .center
+        titleLabel.backgroundColor = .secondarySystemGroupedBackground
+        titleLabel.heightAnchor.constraint(equalToConstant: 42).isActive = true
+        let byNameButton = button(String(localized: "По имени"), sort: .name)
+        let byRatingButton = button(String(localized: "По рейтингу"), sort: .rating)
+        let actions = UIStackView(arrangedSubviews: [titleLabel, byNameButton, byRatingButton])
+        actions.axis = .vertical
+        actions.spacing = 1 / traitCollection.displayScale
+        actions.backgroundColor = .separator
+        actions.layer.cornerRadius = 13
+        actions.clipsToBounds = true
+        let cancelButton = button(String(localized: "Закрыть"), sort: nil)
+        cancelButton.layer.cornerRadius = 13
+        let panel = UIStackView(arrangedSubviews: [actions, cancelButton])
+        panel.axis = .vertical
+        panel.spacing = 8
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(panel)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 8),
+            panel.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -8),
+            panel.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8)
+        ])
+    }
+
+    private func button(_ title: String, sort: RankingSort?) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setTitle(title, for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: 20, weight: sort == nil ? .semibold : .regular)
+        button.backgroundColor = .secondarySystemGroupedBackground
+        button.heightAnchor.constraint(equalToConstant: 60).isActive = true
+        button.addAction(UIAction { [weak self] _ in self?.close(sort) }, for: .touchUpInside)
+        return button
+    }
+
+    private func close(_ sort: RankingSort? = nil) {
+        guard !isBeingDismissed else { return }
+        dismiss(animated: true) { [onSelect] in
+            if let sort { onSelect?(sort) }
+        }
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        close()
+        return true
+    }
+}
+
 final class RankingCell: UITableViewCell, ReuseIdentifying {
     private let positionLabel = UILabel()
     private let avatarImageView = UIImageView()
@@ -105,6 +182,10 @@ final class RankingCell: UITableViewCell, ReuseIdentifying {
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        positionLabel.textColor = .statisticsText
+        nameLabel.textColor = .statisticsText
+        countLabel.textColor = .statisticsText
         positionLabel.font = .systemFont(ofSize: 15)
         positionLabel.textAlignment = .center
         positionLabel.adjustsFontSizeToFitWidth = true
@@ -117,7 +198,7 @@ final class RankingCell: UITableViewCell, ReuseIdentifying {
         let card = UIStackView(arrangedSubviews: [avatarImageView, nameLabel, countLabel])
         card.spacing = 8
         card.alignment = .center
-        card.backgroundColor = .secondarySystemBackground
+        card.backgroundColor = .statisticsCard
         card.layer.cornerRadius = 12
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = .init(top: 0, leading: 16, bottom: 0, trailing: 16)
@@ -144,6 +225,7 @@ final class RankingCell: UITableViewCell, ReuseIdentifying {
         nameLabel.text = user.name
         countLabel.text = user.nfts.count.formatted()
         avatarImageView.kf.cancelDownloadTask()
-        avatarImageView.kf.setImage(with: user.avatar.flatMap(URL.init(string:)), placeholder: UIImage(systemName: "person.circle"))
+        avatarImageView.tintColor = .secondaryLabel
+        avatarImageView.kf.setImage(with: user.avatar.flatMap(URL.init(string:)), placeholder: UIImage(systemName: "person.crop.circle.fill"))
     }
 }

@@ -18,7 +18,8 @@ final class TabBarController: UITabBarController {
         )
         catalogController.tabBarItem = catalogTabBarItem
 
-        let rankingPresenter = RankingPresenter(service: servicesAssembly.statisticsService)
+        let defaults = RequestConstants.isMock ? UserDefaults(suiteName: "FakeNFT.Mock") : .standard
+        let rankingPresenter = RankingPresenter(service: servicesAssembly.statisticsService, defaults: defaults ?? .standard)
         let rankingViewController = RankingViewController(presenter: rankingPresenter)
         let statisticsNavigationController = UINavigationController(rootViewController: rankingViewController)
         statisticsNavigationController.navigationBar.tintColor = .label
@@ -26,6 +27,7 @@ final class TabBarController: UITabBarController {
             title: String(localized: "Статистика"), image: UIImage(systemName: "flag.2.crossed.fill"), tag: 3
         )
         viewControllers = [catalogController, statisticsNavigationController]
+        if RequestConstants.isMock { selectedViewController = statisticsNavigationController }
 
         view.backgroundColor = .systemBackground
     }
