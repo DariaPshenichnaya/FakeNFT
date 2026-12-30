@@ -11,6 +11,50 @@ final class RankingTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testRankingInteractionDuringLoadingAndRetry() throws {
+        let service = Service()
+        let presenter = RankingPresenter(service: service)
+        let rankingViewController = RankingViewController(presenter: presenter)
+        rankingViewController.loadViewIfNeeded()
+        let sortButton = try XCTUnwrap(rankingViewController.navigationItem.rightBarButtonItem)
+        let rankingTableView = try XCTUnwrap(rankingViewController.tableView)
+
+        presenter.loadNextPage()
+        XCTAssertFalse(sortButton.isEnabled)
+        XCTAssertFalse(rankingTableView.isUserInteractionEnabled)
+        service.completion?(.failure(NetworkClientError.parsingError))
+        XCTAssertTrue(sortButton.isEnabled)
+        XCTAssertTrue(rankingTableView.isUserInteractionEnabled)
+
+        let retryButton = try XCTUnwrap(rankingTableView.tableFooterView as? UIButton)
+        retryButton.sendActions(for: .touchUpInside)
+        XCTAssertFalse(sortButton.isEnabled)
+        XCTAssertFalse(rankingTableView.isUserInteractionEnabled)
+        service.completion?(.success([]))
+        XCTAssertTrue(sortButton.isEnabled)
+        XCTAssertTrue(rankingTableView.isUserInteractionEnabled)
+    }
+
+    @MainActor
+    func testPendingRequestDoesNotRetainRankingScreen() {
+        let service = Service()
+        weak var releasedViewController: RankingViewController?
+        weak var releasedPresenter: RankingPresenter?
+        autoreleasepool {
+            let presenter = RankingPresenter(service: service)
+            let rankingViewController = RankingViewController(presenter: presenter)
+            rankingViewController.loadViewIfNeeded()
+            presenter.loadNextPage()
+            releasedViewController = rankingViewController
+            releasedPresenter = presenter
+        }
+        XCTAssertNotNil(service.completion)
+        XCTAssertNil(releasedViewController)
+        XCTAssertNil(releasedPresenter)
+        service.completion?(.success([]))
+    }
+
     func testPaginationIgnoresDuplicateRequestsAndRetriesFailedPage() throws {
         let service = Service()
         let presenter = RankingPresenter(service: service)

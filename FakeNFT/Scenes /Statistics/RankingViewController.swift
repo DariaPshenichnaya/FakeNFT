@@ -43,7 +43,7 @@ final class RankingViewController: UITableViewController, RankingView {
     }
 
     @objc private func showSort() {
-        guard presentedViewController == nil else { return }
+        guard !presenter.isLoading, presentedViewController == nil else { return }
         let sortViewController = RankingSortViewController()
         sortViewController.modalPresentationStyle = .overFullScreen
         sortViewController.modalTransitionStyle = .crossDissolve
@@ -51,7 +51,16 @@ final class RankingViewController: UITableViewController, RankingView {
         present(sortViewController, animated: true)
     }
 
+    private func setLoading(_ isLoading: Bool) {
+        tableView.isUserInteractionEnabled = !isLoading
+        navigationItem.rightBarButtonItem?.isEnabled = !isLoading
+        if !isLoading {
+            loadingIndicator.stopAnimating()
+        }
+    }
+
     func renderRanking() {
+        setLoading(presenter.isLoading)
         tableView.tableFooterView = nil
         if presenter.isLoading {
             loadingIndicator.startAnimating()
@@ -70,7 +79,7 @@ final class RankingViewController: UITableViewController, RankingView {
     }
 
     func showRankingError() {
-        navigationItem.rightBarButtonItem?.isEnabled = true
+        setLoading(false)
         let retryButton = UIButton(type: .system)
         retryButton.setTitle(String(localized: "Error.repeat"), for: .normal)
         retryButton.frame.size.height = 56
@@ -105,6 +114,7 @@ final class RankingViewController: UITableViewController, RankingView {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        guard !presenter.isLoading else { return }
         onSelectUser?(presenter.users[indexPath.row])
     }
 }
