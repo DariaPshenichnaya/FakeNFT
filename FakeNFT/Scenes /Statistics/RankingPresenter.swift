@@ -18,7 +18,8 @@ final class RankingPresenter {
     private let pageSize = 25
     private var page = 0
     private var hasMore = true
-    private(set) var isLoading = false
+    private var activeRequest: UUID?
+    var isLoading: Bool { activeRequest != nil }
     private(set) var users: [RankedUser] = []
     private(set) var sort: RankingSort
 
@@ -29,7 +30,8 @@ final class RankingPresenter {
     }
 
     func reload(sortedBy newSort: RankingSort? = nil) {
-        guard !isLoading else { return }
+        guard !isLoading || newSort != nil else { return }
+        activeRequest = nil
         if let newSort {
             sort = newSort
             defaults.set(sort.rawValue, forKey: sortKey)
@@ -42,17 +44,22 @@ final class RankingPresenter {
 
     func loadNextPage() {
         guard !isLoading, hasMore else { return }
-        isLoading = true
+        let requestID = UUID()
+        activeRequest = requestID
         view?.renderRanking()
         service.users(page: page, size: pageSize, sort: sort) { [weak self] result in
-            guard let self else { return }
-            isLoading = false
+            guard let self, activeRequest == requestID else { return }
+            activeRequest = nil
             switch result {
             case .success(let batch):
                 var ids = Set(users.map(\.id))
                 let additions = batch.filter { ids.insert($0.id).inserted }
                 users.append(contentsOf: additions)
-                hasMore = batch.count == pageSize && !additions.isEmpty
+                if sort == .name {
+                    users.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                }
+                // FakeNFT can return a short page even when more users follow.
+                hasMore = !additions.isEmpty
                 page += 1
                 view?.renderRanking()
             case .failure:

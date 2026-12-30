@@ -39,9 +39,8 @@ struct StatisticsRequest: NetworkRequest {
     var dto: Dto?
 
     var endpoint: URL? {
-        URL(string: RequestConstants.baseURL)?
-            .appending(path: "api/v1/" + path)
-            .appending(queryItems: query)
+        let url = URL(string: RequestConstants.baseURL)?.appending(path: "api/v1/" + path)
+        return query.isEmpty ? url : url?.appending(queryItems: query)
     }
 }
 
@@ -50,7 +49,7 @@ protocol RankingService {
 }
 
 final class StatisticsService: RankingService {
-    let client: NetworkClient
+    private let client: NetworkClient
     private let queue = DispatchQueue(label: "statistics.network", qos: .userInitiated)
 
     init(client: NetworkClient) {
